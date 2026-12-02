@@ -10,9 +10,9 @@
   <title>TerraWarden · Web Portal</title>
   <link rel="icon" href="../assets/branding/terrawarden-logo.png" type="image/png">
   <script src="./theme-init.js?v=20261108.1"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261202.1">
+  <link rel="stylesheet" href="./styles.css?v=20261202.2">
   <link rel="stylesheet" href="./map-studio.css?v=20261108.1">
-  <script type="module" src="./app.mjs?v=20261202.1"></script>
+  <script type="module" src="./app.mjs?v=20261202.2"></script>
 </head>
 <body>
   <header class="app-header">
@@ -29,7 +29,10 @@
         <div id="layers"><p class="empty-small">Shared layers will appear here.</p></div>
         <label class="range-row">Overlay opacity<input type="range" id="opacity" min="10" max="100" value="100"><output id="opacity-label">100%</output></label>
         <details class="pin-label-settings">
-          <summary>Pin label fields <span aria-hidden="true">⌄</span></summary>
+          <summary>
+            Pin label fields
+            <span class="pin-label-disclosure" aria-hidden="true"><span class="pin-label-show">Show</span><span class="pin-label-hide">Hide</span></span>
+          </summary>
           <div id="pin-label-options" role="group" aria-label="Pin label fields">
             <div id="pin-label-fields" class="pin-label-fields"></div>
             <fieldset id="pin-note-fields-group" hidden>
@@ -49,7 +52,8 @@
       <div class="map-topbar"><div class="map-breadcrumb"><img class="tiny-mark" src="../assets/branding/terrawarden-logo.png" width="15" height="15" alt=""><span id="map-title">Map workspace</span></div><div id="map-summary" class="map-summary">PDF + shared layers</div></div>
       <div id="map-empty" class="map-empty"><div class="empty-art" aria-hidden="true"><img src="../assets/branding/terrawarden-logo.png" alt="" width="138" height="120"></div><div class="eyebrow">A CLEARER VIEW OF THE FIELD</div><h2>Your map.<br>Your shared layers.</h2><p>Open a PDF, connect your group and see the whole picture.</p><label for="pdf-upload" class="primary button-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6"/></svg>Open PDF map</label><button id="create-map-empty" class="secondary map-create-empty" type="button">Create a map of anywhere on Earth</button><button id="demo-empty" class="text-button">Take a look around with demo data <svg class="inline-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></button></div>
       <div id="draw-controls" class="draw-controls" hidden><span id="draw-instruction">Pick a map position</span><button id="draw-undo">Undo</button><button id="draw-finish" class="primary">Finish line</button><button id="draw-cancel" aria-label="Cancel drawing">Cancel</button></div>
-      <div id="stage" class="stage" hidden><canvas id="pdf-canvas"></canvas><div id="pdf-detail" class="pdf-detail" aria-hidden="true"></div><svg id="overlay" aria-label="Shared map features"></svg></div>
+      <div id="stage" class="stage" hidden><canvas id="pdf-canvas"></canvas><div id="pdf-detail" class="pdf-detail" aria-hidden="true"></div></div>
+      <svg id="overlay" aria-label="Shared map features"></svg>
       <div id="map-notice" class="map-notice" role="status" hidden></div><div id="capture-hint" class="capture-hint" hidden>Click a known point on the map <button id="cancel-capture" aria-label="Cancel reference point">×</button></div>
       <div class="map-tools"><button id="locate" aria-label="Follow my GPS location" aria-pressed="false" title="Follow my GPS location">⌖</button><button id="export-pdf-tool" type="button" aria-label="Export current map as GeoPDF" title="Open and align a PDF to export" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5"/></svg></button><div class="tool-separator"></div><button id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">＋</button><button id="zoom-out" aria-label="Zoom out" title="Zoom out (-)">−</button><div class="tool-separator"></div><button id="fit" aria-label="Fit map" title="Fit map (0)">⛶</button><output id="zoom-label">100%</output></div>
       <section id="coordinate-card" class="coordinate-card" aria-label="Coordinate readout" hidden><div class="coordinate-heading"><span id="coordinate-source">Map centre</span><span id="coordinate-units">METRES</span></div><div class="coordinate-values"><div><span>Easting</span><strong id="readout-easting">—</strong></div><div><span>Northing</span><strong id="readout-northing">—</strong></div></div><div id="readout-crs" class="readout-crs">WGS84 / UTM</div><div id="readout-secondary" class="readout-secondary"></div><div id="gps-status" class="gps-status" role="status" hidden></div></section>

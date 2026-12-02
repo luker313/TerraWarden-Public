@@ -105,11 +105,11 @@ export function createEditorUI(ctx){
   return {
     writable,refresh,reset,editLayer,active:()=>!!mapEdit,cancelMap,
     mapClick(point){if(!mapEdit||!validCoordinate(point))return false;if(mapEdit.kind==='pin'){const value=mapEdit.draft;value.point=point;cancelMap();showForm(value);}else{mapEdit.points.push(point);updateDraw();}return true;},
-    draw(overlay,k,svg,position){
-      if(!mapEdit?.points?.length)return;const points=mapEdit.points.map(p=>position(p)?.screen).filter(Boolean);if(!points.length)return;
+    draw(overlay,svg,position){
+      if(!mapEdit?.points?.length)return;const points=mapEdit.points.map(position).filter(Boolean);if(!points.length)return;
       const g=svg('g',{'aria-label':'Draft line',class:'draft-line'}),d=points.map(([x,y],i)=>`${i?'L':'M'}${x} ${y}`).join(' ');
-      g.append(svg('path',{d,fill:'none',stroke:'#fff','stroke-width':6/k}),svg('path',{d,fill:'none',stroke:'#21865b','stroke-width':3/k,'stroke-dasharray':`${7/k} ${5/k}`}));
-      points.forEach(([x,y],i)=>{g.append(svg('circle',{cx:x,cy:y,r:5/k,fill:'#21865b',stroke:'#fff','stroke-width':2/k}));const label=svg('text',{x:x+8/k,y:y-7/k,'font-size':10/k,fill:'#174d3a',stroke:'#fff','stroke-width':2/k,'paint-order':'stroke'});label.textContent=i+1;g.append(label);});overlay.append(g);
+      g.append(svg('path',{d,fill:'none',stroke:'#fff','stroke-width':6}),svg('path',{d,fill:'none',stroke:'#21865b','stroke-width':3,'stroke-dasharray':'7 5'}));
+      points.forEach(([x,y],i)=>{g.append(svg('circle',{cx:x,cy:y,r:5,fill:'#21865b',stroke:'#fff','stroke-width':2}));const label=svg('text',{x:x+8,y:y-7,'font-size':10,fill:'#174d3a',stroke:'#fff','stroke-width':2,'paint-order':'stroke'});label.textContent=i+1;g.append(label);});overlay.append(g);
     }
   };
 }
