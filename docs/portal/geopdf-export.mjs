@@ -10,6 +10,7 @@ import fontkit from './vendor/fontkit.mjs';
 import {inPolygon,validCoordinate} from './core.mjs';
 import {geoPDFRegions} from './georeference.mjs?v=20261028.3';
 import {filterFeatures} from './feature-visibility.mjs';
+import {PIN_LABEL_LINE_HEIGHT,pinLabelLines} from './pin-labels.mjs';
 
 const name=PDFName.of,white=rgb(1,1,1),ink=rgb(52/255,75/255,44/255);
 const colour=hex=>/^#[a-f\d]{6}$/i.test(hex||'')?rgb(...[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)):ink;
@@ -85,15 +86,15 @@ function pathOperators(paths,origin) {
 
 // The viewport already includes page rotation, CropBox offset and UserUnit.
 // Rotate labels around their pin in screen space, then convert back to PDF.
-export function exportLabelPlacement(point,viewport,scale,angle) {
+export function exportLabelPlacement(point,viewport,scale,angle,row=0) {
   const [x,y]=viewport.convertToViewportPoint(...point),a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
-  const anchor=viewport.convertToPdfPoint(x+(10*c-3*s)/scale,y+(10*s+3*c)/scale);
+  const offset=3+row*PIN_LABEL_LINE_HEIGHT;
+  const anchor=viewport.convertToPdfPoint(x+(10*c-offset*s)/scale,y+(10*s+offset*c)/scale);
   const end=viewport.convertToPdfPoint(x+c,y+s),base=viewport.convertToPdfPoint(x,y);
   return {point:anchor,angle:Math.atan2(end[1]-base[1],end[0]-base[0])};
 }
 
-async function drawLabel(page,font,fontKey,text,placement,size,halo,origin,rasterizeLabel) {
-  const supported=new Set(font.getCharacterSet());
+async function drawLabel(page,{font,key,supported},text,placement,size,halo,origin,rasterizeLabel) {
   if([...text].some(char=>!supported.has(char.codePointAt(0)))) {
     if(!rasterizeLabel)throw new Error('A pin label needs the browser font fallback. Export this map from the Web Portal.');
     const image=await rasterizeLabel(text,size,halo),embedded=await page.doc.embedPng(image.bytes),a=placement.angle;
@@ -104,7 +105,7 @@ async function drawLabel(page,font,fontKey,text,placement,size,halo,origin,raste
   }
   const a=placement.angle,matrix=[Math.cos(a),Math.sin(a),-Math.sin(a),Math.cos(a),placement.point[0]-origin.x,placement.point[1]-origin.y];
   const encoded=font.encodeText(text);
-  page.pushOperators(pushGraphicsState(),setLineWidth(halo*2),setLineJoin(LineJoinStyle.Round),setStrokingColor(white),setFillingColor(ink),beginText(),setFontAndSize(fontKey,size),setTextMatrix(...matrix),setTextRenderingMode(TextRenderingMode.Outline),showText(encoded),setTextMatrix(...matrix),setTextRenderingMode(TextRenderingMode.Fill),showText(encoded),endText(),popGraphicsState());
+  page.pushOperators(pushGraphicsState(),setLineWidth(halo*2),setLineJoin(LineJoinStyle.Round),setStrokingColor(white),setFillingColor(ink),beginText(),setFontAndSize(key,size),setTextMatrix(...matrix),setTextRenderingMode(TextRenderingMode.Outline),showText(encoded),setTextMatrix(...matrix),setTextRenderingMode(TextRenderingMode.Fill),showText(encoded),endText(),popGraphicsState());
 }
 
 export function geoPDFFilename(filename,pageNumber) {
@@ -112,7 +113,7 @@ export function geoPDFFilename(filename,pageNumber) {
   return `${base}-page-${pageNumber}-web-geopdf.pdf`;
 }
 
-export async function exportGeoPDF({source,pageIndex=0,model,pageBox,viewport,features=[],hidden=new Set(),search='',opacity=1,labelAngle=0,scale=1,sourceRegion=0,usePDFAlignment=true,fontBytes,rasterizeLabel,signal,title='TerraWarden map'}) {
+export async function exportGeoPDF({source,pageIndex=0,model,pageBox,viewport,features=[],hidden=new Set(),search='',opacity=1,labelAngle=0,pinLabelFields,crs=null,scale=1,sourceRegion=0,usePDFAlignment=true,fontBytes,rasterizeLabel,signal,title='TerraWarden map'}) {
   if(!source||!model||!viewport||!pageBox)throw new Error('Open and align the PDF before exporting a GeoPDF.');
   if(!Number.isFinite(scale)||scale<=0||!Number.isFinite(opacity)||opacity<0||opacity>1||!Number.isFinite(labelAngle))throw new Error('The map display settings are invalid.');
   checkAbort(signal);
@@ -143,7 +144,7 @@ export async function exportGeoPDF({source,pageIndex=0,model,pageBox,viewport,fe
   for(const feature of selected) {
     if(feature.type==='pin') {
       const point=model.toPDF(feature.latitude,feature.longitude);
-      if(point?.every(Number.isFinite)&&inPolygon(point,footprint))pins.push({feature,point});
+      if(point?.every(Number.isFinite)&&inPolygon(point,footprint))pins.push({feature,point,labels:scale>.3?pinLabelLines(feature,pinLabelFields,crs):[]});
     } else {
       const paths=(feature.segments||[]).flatMap(segment=>clipPolyline(segment.points.map(p=>model.toPDF(p.latitude,p.longitude)),footprint));
       if(paths.length)routes.push({feature,paths});
@@ -160,23 +161,24 @@ export async function exportGeoPDF({source,pageIndex=0,model,pageBox,viewport,fe
     overlay.pushOperators(pushGraphicsState(),setLineCap(LineCapStyle.Round),setLineJoin(LineJoinStyle.Round),setStrokingColor(halo),setLineWidth(width+3/units),setDashPattern([],0),...path,stroke(),setStrokingColor(colour(feature.color)),setLineWidth(width),setDashPattern(dash,0),...path,stroke(),popGraphicsState());
     checkAbort(signal);
   }
-  let font,fontKey;
-  if(pins.length&&scale>.3) {
+  let labelFont;
+  if(pins.some(pin=>pin.labels.length)) {
     if(!fontBytes) {
       const response=await fetch(new URL('./vendor/standard_fonts/LiberationSans-Regular.ttf',import.meta.url),{signal});
       if(!response.ok)throw new Error('The PDF export font could not be loaded. Try again.');
       fontBytes=await response.arrayBuffer();
     }
-    overlayDocument.registerFontkit(fontkit);font=await overlayDocument.embedFont(fontBytes,{subset:true});
-    fontKey=overlay.node.newFontDictionary(font.name,font.ref);
+    overlayDocument.registerFontkit(fontkit);
+    const font=await overlayDocument.embedFont(fontBytes,{subset:true});
+    labelFont={font,key:overlay.node.newFontDictionary(font.name,font.ref),supported:new Set(font.getCharacterSet())};
   }
-  for(const {feature,point} of pins) {
+  for(const {feature,point,labels} of pins) {
     const x=point[0]-origin.x,y=point[1]-origin.y;
     overlay.drawCircle({x,y,size:8/units,color:white,opacity:.7});
     overlay.drawCircle({x,y,size:5/units,color:colour(feature.color),borderColor:white,borderWidth:1.8/units});
-    if(font) {
-      const label=feature.name.length>35?feature.name.slice(0,33)+'…':feature.name;
-      await drawLabel(overlay,font,fontKey,label,exportLabelPlacement(point,viewport,scale,labelAngle),10/units,1.25/units,origin,rasterizeLabel);
+    for(const [row,label] of labels.entries()) {
+      checkAbort(signal);
+      await drawLabel(overlay,labelFont,label,exportLabelPlacement(point,viewport,scale,labelAngle,row),10/units,1.25/units,origin,rasterizeLabel);
     }
     checkAbort(signal);
   }

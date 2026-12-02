@@ -6,16 +6,22 @@ import { ViewerClient } from './firebase.mjs?v=20261029.1';
 import { formattedGrid, datumNote } from './coordinates.mjs';
 import { LocationTracker, accuracyRing } from './location.mjs';
 import { pinLabelPlacement } from './label-placement.mjs';
+import { DEFAULT_PIN_LABEL_FIELDS, PIN_LABEL_FIELDS, PIN_LABEL_LINE_HEIGHT, customPinLabelFields, pinLabelLines } from './pin-labels.mjs';
 import { createEditorUI } from './edit-ui.mjs';
 import { DemoClient } from './demo-client.mjs';
 import { PDFViewportRenderer } from './pdf-render.mjs';
 import { filterFeatures } from './feature-visibility.mjs';
 import { gpsCameraTarget } from './gps-follow.mjs';
 const $=(id)=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
+const saved=(key)=>{try{return JSON.parse(localStorage.getItem(key));}catch{return null;}};
+const pinLabelFieldsKey='tw.portal.pinLabelFields.v1', storedPinLabelFields=saved(pinLabelFieldsKey);
+const pinLabels=new Map();
 const state={layers:[],hidden:new Set(),routes:new Map(),manifests:{},group:null,mode:'empty',pdf:null,metadata:null,page:1,viewport:null,model:null,regions:[],anchors:[],capture:false,scale:1,x:0,y:0,selected:null,session:null,generation:0,pdfGeneration:0,pageGeneration:0,routePending:new Set(),routeErrors:new Set(),role:null,opacity:1,labelAngle:readLabelAngle(),crs:null,readout:null,gpsFix:null,gpsStatus:'off',gpsFollowing:false,pageLoading:false,exporting:false};
+state.pinLabelFields=Array.isArray(storedPinLabelFields)&&storedPinLabelFields.every(field=>typeof field==='string')
+  ? [...new Set(storedPinLabelFields)]
+  : DEFAULT_PIN_LABEL_FIELDS;
 let mapStudio,toastTimer,dragDepth=0,drawRequest=0,client=null,demoClient=null,exportURL=null;
 const pdfRenderer=new PDFViewportRenderer($('pdf-detail'));
-const saved=(key)=>{try{return JSON.parse(localStorage.getItem(key));}catch{return null;}};
 const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{toast('Browser storage is unavailable. Changes will last for this visit.');}};
 const remove=(key)=>{try{localStorage.removeItem(key);}catch{}};
 function node(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
@@ -33,9 +39,30 @@ function reconcile(){
     const removed=state.group.privacyRemovals||{};
     for(const l of state.layers) l.routes=[...state.routes.values()].filter(r=>r.layerID===l.id&&!removed.routes?.[r.id]&&state.manifests[r.id]?.isDeleted===false&&state.manifests[r.id]?.revision===r.revision);
   }
+  pinLabels.clear();
+  const noteFields=customPinLabelFields(state.layers.flatMap(layer=>layer.pins));
+  renderPinLabelChoices($('pin-note-fields'),noteFields);
+  $('pin-note-fields-group').hidden=noteFields.length===0;
   state.role=state.group?.members?.[(state.mode==='demo'?demoClient:client)?.uid]?.role||null;
   renderLists();editorUI.refresh();mapStudio?.refresh();scheduleDraw();
   if(state.selected){const current=allFeatures().find(f=>f.id===state.selected);if(current&&!state.hidden.has(current.layerID))showDetail(current,false);else closeDetail();}
+}
+function renderPinLabelChoices(list,fields){
+  const rows=[...list.children];
+  if(rows.length===fields.length&&fields.every(([key,label],i)=>rows[i].firstElementChild.value===key&&rows[i].textContent===label))return;
+  const choices=document.createDocumentFragment();
+  for(const [key,label] of fields){
+    const row=node('label'),input=node('input');
+    input.type='checkbox';input.value=key;input.checked=state.pinLabelFields.includes(key);
+    row.append(input,node('span','',label));
+    choices.append(row);
+  }
+  list.replaceChildren(choices);
+}
+function setPinLabelFields(fields){
+  state.pinLabelFields=fields;
+  for(const input of $('pin-label-options').querySelectorAll('input'))input.checked=fields.includes(input.value);
+  save(pinLabelFieldsKey,fields);pinLabels.clear();scheduleDraw();
 }
 function renderLists(){
   $('layer-count').textContent=state.layers.length;
@@ -58,6 +85,7 @@ function renderLists(){
 function updateAlignment(){
   state.model=null;
   const region=state.regions[Number($('region-select').value)||0];state.crs=region?.crs||null;
+  pinLabels.clear();
   let error='';
   if(state.anchors.length>=3){try{state.model=makeModel(state.anchors,state.pageBox,false);}catch(e){error=e.message;}}
   else if(!state.anchors.length)state.model=state.regions[Number($('region-select').value)||0]?.model||null;
@@ -118,6 +146,20 @@ function transform(){if(!state.viewport)return;const rect=$('map-area').getBound
 function zoom(factor,point){if(!state.viewport)return;const rect=$('map-area').getBoundingClientRect(),p=point||[rect.width/2,rect.height/2];const next=Math.max(.03,Math.min(12,state.scale*factor));state.x=p[0]-(p[0]-state.x)*next/state.scale;state.y=p[1]-(p[1]-state.y)*next/state.scale;state.scale=next;transform();}
 function scheduleDraw(){if(!drawRequest)drawRequest=requestAnimationFrame(()=>{drawRequest=0;drawOverlay();});}
 function pdfPosition(feature){const p=state.model?.toPDF(feature.latitude,feature.longitude);return p?{pdf:p,screen:state.viewport.convertToViewportPoint(...p)}:null;}
+function drawPinLabel(pin,x,y,scale){
+  if(!pinLabels.has(pin.id))pinLabels.set(pin.id,pinLabelLines(pin,state.pinLabelFields,state.crs));
+  const lines=pinLabels.get(pin.id);
+  if(!lines.length)return null;
+  const placement=pinLabelPlacement(x,y,scale,state.labelAngle);
+  const text=svg('text',{...placement,fill:'#344b2c','font-size':10/scale,'font-weight':550,stroke:'#fff','stroke-width':2.5/scale,'paint-order':'stroke','stroke-linejoin':'round'});
+  text.textContent=lines[0];
+  for(let i=1;i<lines.length;i++){
+    const span=svg('tspan',{x:placement.x,y:placement.y+i*PIN_LABEL_LINE_HEIGHT/scale});
+    span.textContent=lines[i];
+    text.append(span);
+  }
+  return text;
+}
 function drawOverlay(){
   const overlay=$('overlay');overlay.replaceChildren();if(!state.viewport)return;
   const k=state.scale,r=5/k,showLabels=k>.3;
@@ -131,7 +173,7 @@ function drawOverlay(){
         const pos=pdfPosition(f);if(!pos||!inPolygon(pos.pdf,footprint))continue;
         const [x,y]=pos.screen;if(x<0||y<0||x>state.width||y>state.height)continue;
         const g=svg('g',{class:'pin-marker',role:'button',tabindex:'0','aria-label':f.name});const title=svg('title');title.textContent=f.name;g.append(title,svg('circle',{cx:x,cy:y,r:r+3/k,fill:'#fff',opacity:'.7'}),svg('circle',{cx:x,cy:y,r,fill:f.color,stroke:'#fff','stroke-width':1.8/k}));
-        if(showLabels){const text=svg('text',{...pinLabelPlacement(x,y,k,state.labelAngle),fill:'#344b2c','font-size':10/k,'font-weight':550,stroke:'#fff','stroke-width':2.5/k,'paint-order':'stroke','stroke-linejoin':'round'});text.textContent=f.name.length>35?f.name.slice(0,33)+'…':f.name;g.append(text);}
+        if(showLabels){const text=drawPinLabel(f,x,y,k);if(text)g.append(text);}
         g.addEventListener('click',()=>{if(!editorUI.active()&&!state.capture)showDetail(f,false);});g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showDetail(f,false);}});features.append(g);shown++;
       }else{
         const commands=[];let bounds=[Infinity,Infinity,-Infinity,-Infinity];
@@ -245,6 +287,13 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',e=>{if(!rea
 function setLabelAngle(value,persist=false){state.labelAngle=Number(value);$('label-angle').value=state.labelAngle;$('label-angle-value').textContent=state.labelAngle+'°';$('label-angle').setAttribute('aria-valuetext',state.labelAngle+' degrees');if(persist)try{saveLabelAngle(state.labelAngle);}catch{toast('Label angle changed for this visit. Browser storage is unavailable.');}scheduleDraw();}
 setLabelAngle(state.labelAngle);
 $('label-angle').addEventListener('input',e=>setLabelAngle(e.target.value));$('label-angle').addEventListener('change',e=>setLabelAngle(e.target.value,true));$('reset-label-angle').addEventListener('click',()=>setLabelAngle(0,true));
+renderPinLabelChoices($('pin-label-fields'),PIN_LABEL_FIELDS);
+$('pin-label-options').addEventListener('change',({target})=>{
+  const fields=state.pinLabelFields.filter(key=>key!==target.value);
+  if(target.checked)fields.push(target.value);
+  setPinLabelFields(fields);
+});
+$('reset-pin-label-fields').addEventListener('click',()=>setPinLabelFields(DEFAULT_PIN_LABEL_FIELDS));
 $('opacity').addEventListener('input',e=>{state.opacity=Number(e.target.value)/100;$('opacity-label').textContent=e.target.value+'%';scheduleDraw();});
 $('zoom-in').addEventListener('click',()=>zoom(1.25));$('zoom-out').addEventListener('click',()=>zoom(.8));$('fit').addEventListener('click',()=>{pauseGPSFollow();fit();});$('close-detail').addEventListener('click',closeDetail);
 $('sidebar-toggle').addEventListener('click',()=>{const open=document.body.classList.toggle('sidebar-open');$('sidebar-toggle').setAttribute('aria-expanded',String(open));});
@@ -259,9 +308,9 @@ async function exportCurrentMap(){
   if(state.exporting||state.pageLoading||!state.metadata||!state.model)return;
   // Snapshot before loading the exporter so live sync cannot change which
   // features, colours or filters belong to this requested file.
-  const snapshot={source:state.metadata,pageIndex:state.page-1,model:state.model,pageBox:[...state.pageBox],viewport:state.viewport,features:structuredClone(allFeatures()),hidden:new Set(state.hidden),search:$('search').value,opacity:state.opacity,labelAngle:state.labelAngle,scale:state.scale,sourceRegion:Number($('region-select').value)||0,usePDFAlignment:state.anchors.length===0,title:state.pdfName};
+  const snapshot={source:state.metadata,pageIndex:state.page-1,model:state.model,pageBox:[...state.pageBox],viewport:state.viewport,features:structuredClone(allFeatures()),hidden:new Set(state.hidden),search:$('search').value,opacity:state.opacity,labelAngle:state.labelAngle,pinLabelFields:state.pinLabelFields,crs:state.crs,scale:state.scale,sourceRegion:Number($('region-select').value)||0,usePDFAlignment:state.anchors.length===0,title:state.pdfName};
   clearExportDownload();state.exportAbort=new AbortController();state.exporting=true;updateExportButtons();
-  try{const {exportGeoPDF,geoPDFFilename,rasterizeExportLabel}=await import('./geopdf-export.mjs');const result=await exportGeoPDF({...snapshot,rasterizeLabel:rasterizeExportLabel,signal:state.exportAbort.signal}),blob=new Blob([result.bytes],{type:'application/pdf'}),a=$('export-download');exportURL=URL.createObjectURL(blob);a.href=exportURL;a.download=geoPDFFilename(snapshot.title,snapshot.pageIndex+1);a.hidden=false;a.click();toast(`GeoPDF ready · ${result.pinCount} pins · ${result.routeCount} routes / lines. `);const link=node('a','export-toast-link','Download GeoPDF');link.href=exportURL;link.download=a.download;$('toast').append(link);}catch(error){toast(error.name==='AbortError'?'GeoPDF export cancelled.':`GeoPDF export failed. ${error.message}`);}finally{state.exportAbort=null;state.exporting=false;updateExportButtons();}
+  try{const {exportGeoPDF,geoPDFFilename,rasterizeExportLabel}=await import('./geopdf-export.mjs?v=20261202.1');const result=await exportGeoPDF({...snapshot,rasterizeLabel:rasterizeExportLabel,signal:state.exportAbort.signal}),blob=new Blob([result.bytes],{type:'application/pdf'}),a=$('export-download');exportURL=URL.createObjectURL(blob);a.href=exportURL;a.download=geoPDFFilename(snapshot.title,snapshot.pageIndex+1);a.hidden=false;a.click();toast(`GeoPDF ready · ${result.pinCount} pins · ${result.routeCount} routes / lines. `);const link=node('a','export-toast-link','Download GeoPDF');link.href=exportURL;link.download=a.download;$('toast').append(link);}catch(error){toast(error.name==='AbortError'?'GeoPDF export cancelled.':`GeoPDF export failed. ${error.message}`);}finally{state.exportAbort=null;state.exporting=false;updateExportButtons();}
 }
 $('export-pdf').addEventListener('click',exportCurrentMap);$('export-pdf-tool').addEventListener('click',exportCurrentMap);
 window.addEventListener('pagehide',clearExportDownload);

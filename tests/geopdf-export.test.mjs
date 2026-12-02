@@ -62,12 +62,24 @@ test('export uses the same search/visibility boundary as the map and requires al
   const result=await exportGeoPDF({...settings,search:'Māori'});assert.equal(result.pinCount,1);assert.equal(result.routeCount,0);
   await assert.rejects(exportGeoPDF({...settings,model:null}),/align/);
 });
-test('rotated export labels keep their screen-space pin anchor at every page rotation',()=>{
-  for(const rotation of [0,90,180,270])for(const angle of [-90,0,45,180]) {
-    const viewport=testViewport([25,50,975,725],rotation,2),scale=.7,point=[400,300],placement=exportLabelPlacement(point,viewport,scale,angle),start=viewport.convertToViewportPoint(...point),label=viewport.convertToViewportPoint(...placement.point),a=angle*Math.PI/180;
-    assert.ok(Math.abs((label[0]-start[0])*scale-(10*Math.cos(a)-3*Math.sin(a)))<1e-8);
-    assert.ok(Math.abs((label[1]-start[1])*scale-(10*Math.sin(a)+3*Math.cos(a)))<1e-8);
+test('all rows of a label rotate around its pin in screen space',()=>{
+  for(const rotation of [0,90,180,270])for(const angle of [-90,0,45,180])for(const row of [0,1,2]) {
+    const viewport=testViewport([25,50,975,725],rotation,2),scale=.7,point=[400,300],placement=exportLabelPlacement(point,viewport,scale,angle,row),start=viewport.convertToViewportPoint(...point),label=viewport.convertToViewportPoint(...placement.point),a=angle*Math.PI/180;
+    const offset=3+row*13;
+    assert.ok(Math.abs((label[0]-start[0])*scale-(10*Math.cos(a)-offset*Math.sin(a)))<1e-8);
+    assert.ok(Math.abs((label[1]-start[1])*scale-(10*Math.sin(a)+offset*Math.cos(a)))<1e-8);
   }
+});
+test('GeoPDF export uses the selected label fields in the same order as the map',async()=>{
+  const settings=await fixture(),pin=settings.features[0],labels=[];
+  pin.name='Omitted name 🚧';pin.unitID='TW-04 🚧';pin.note='EOH: 24\nComments: Re-drill 🚧';
+  const bytes=await readFile(new URL('../docs/portal/assets/terrawarden-mark.png',import.meta.url));
+  const rasterizeLabel=async text=>{labels.push(text);return {bytes,width:15,height:15,left:0,bottom:0};};
+  const result=await exportGeoPDF({...settings,pinLabelFields:['note:comments','unitID'],rasterizeLabel});
+  assert.equal(result.pinCount,1);
+  assert.deepEqual(labels,['Comments: Re-drill 🚧','Unit ID: TW-04 🚧']);
+  const withoutLabels=await exportGeoPDF({...settings,pinLabelFields:[]});
+  assert.equal(withoutLabels.pinCount,1);
 });
 test('route export clips outside geometry and preserves genuine segment gaps',()=>{
   const polygon=[[0,0],[10,0],[10,10],[0,10]];

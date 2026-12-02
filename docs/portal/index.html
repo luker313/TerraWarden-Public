@@ -10,9 +10,9 @@
   <title>TerraWarden · Web Portal</title>
   <link rel="icon" href="../assets/branding/terrawarden-logo.png" type="image/png">
   <script src="./theme-init.js?v=20261108.1"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261108.1">
+  <link rel="stylesheet" href="./styles.css?v=20261202.1">
   <link rel="stylesheet" href="./map-studio.css?v=20261108.1">
-  <script type="module" src="./app.mjs?v=20261108.1"></script>
+  <script type="module" src="./app.mjs?v=20261202.1"></script>
 </head>
 <body>
   <header class="app-header">
@@ -23,7 +23,25 @@
     <aside id="sidebar" aria-label="Layers and map settings">
       <section class="project-section"><div class="eyebrow">WORKSPACE</div><h1 id="group-name">Your field, in view.</h1><p id="group-description">Open a PDF map and connect a TerraWarden group to bring your shared layers into focus.</p><div class="sync-line"><span id="sync-dot" class="status-dot neutral"></span><span id="sync-status" role="status">No group connected</span></div></section>
       <section class="map-section"><button id="create-map" class="map-create-card" type="button"><span class="map-create-icon" aria-hidden="true">＋</span><span><strong>Create a GeoPDF map</strong><small>Anywhere on Earth · satellite + terrain</small></span><span aria-hidden="true">↗</span></button><div class="section-heading"><h2>Base map</h2><span class="small-tag">LOCAL PDF</span></div><label class="upload-card" for="pdf-upload"><span class="upload-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6"/></svg></span><span><strong id="pdf-name">Open a PDF map</strong><small id="pdf-description">Choose a PDF or drop it on the map</small></span><span>＋</span></label><input id="pdf-upload" class="sr-only" type="file" accept="application/pdf,.pdf"><div id="map-controls" hidden><label class="field page-field">Page<select id="page-select" aria-label="PDF page"></select></label><label class="field" id="region-field" hidden>Map region<select id="region-select"></select></label><div class="alignment-status"><span id="alignment-icon">○</span><span id="alignment-status">Map alignment needed</span></div><details id="calibration"><summary>Map alignment <span>⌄</span></summary><p class="hint">Supported GeoPDFs, including ArcMap GDA94 / MGA maps, align automatically. For other PDFs, pick at least three well-spaced map points and enter their WGS84 latitude and longitude.</p><ol id="anchor-list" class="anchor-list"></ol><button id="add-anchor" class="secondary full">＋ Pick reference point</button><div class="calibration-actions"><button id="reset-calibration" class="text-button">Use PDF alignment</button><button id="export-calibration" class="text-button">Save alignment</button><label class="text-button" for="alignment-upload">Load alignment</label><input type="file" id="alignment-upload" class="sr-only" accept="application/json,.json"></div><p id="calibration-note" class="hint"></p></details><button id="export-pdf" class="secondary full export-map" type="button" disabled>Export map as GeoPDF</button><a id="export-download" class="secondary full export-download" hidden download>Download GeoPDF</a><p id="export-hint" class="hint export-hint">Align this map before exporting a GeoPDF.</p></div></section>
-      <section class="layers-section"><div class="section-heading"><h2>Layers</h2><button id="new-layer" class="text-button" hidden>＋ New layer</button><span id="layer-count" class="count">0</span></div><div id="editor-tools" class="editor-tools" hidden><button id="add-pin" class="secondary">＋ Add pin</button><button id="draw-line" class="secondary">⌁ Draw line</button></div><div id="layers"><p class="empty-small">Shared layers will appear here.</p></div><label class="range-row">Overlay opacity<input type="range" id="opacity" min="10" max="100" value="100"><output id="opacity-label">100%</output></label><label class="range-row">Pin text angle<input type="range" id="label-angle" min="-180" max="180" step="1" value="0"><output id="label-angle-value">0°</output></label><button id="reset-label-angle" class="text-button angle-reset">Reset text angle</button></section>
+      <section class="layers-section">
+        <div class="section-heading"><h2>Layers</h2><button id="new-layer" class="text-button" hidden>＋ New layer</button><span id="layer-count" class="count">0</span></div>
+        <div id="editor-tools" class="editor-tools" hidden><button id="add-pin" class="secondary">＋ Add pin</button><button id="draw-line" class="secondary">⌁ Draw line</button></div>
+        <div id="layers"><p class="empty-small">Shared layers will appear here.</p></div>
+        <label class="range-row">Overlay opacity<input type="range" id="opacity" min="10" max="100" value="100"><output id="opacity-label">100%</output></label>
+        <details class="pin-label-settings">
+          <summary>Pin label fields <span aria-hidden="true">⌄</span></summary>
+          <div id="pin-label-options" role="group" aria-label="Pin label fields">
+            <div id="pin-label-fields" class="pin-label-fields"></div>
+            <fieldset id="pin-note-fields-group" hidden>
+              <legend>Fields from notes</legend>
+              <div id="pin-note-fields" class="pin-label-fields"></div>
+            </fieldset>
+          </div>
+          <button id="reset-pin-label-fields" class="text-button" type="button">Reset to pin name</button>
+        </details>
+        <label class="range-row">Pin text angle<input type="range" id="label-angle" min="-180" max="180" step="1" value="0"><output id="label-angle-value">0°</output></label>
+        <button id="reset-label-angle" class="text-button angle-reset">Reset text angle</button>
+      </section>
       <section class="features-section"><div class="section-heading"><h2>Features</h2><span id="feature-count" class="count">0</span></div><label class="search"><span>⌕</span><input id="search" type="search" placeholder="Find a pin, route or unit…" aria-label="Search features"></label><div id="features"><p class="empty-small">Connect a group or explore the demo.</p></div></section>
       <footer class="sidebar-footer"><span>Maps stay on this device</span><button id="disconnect" class="text-button" hidden>Disconnect</button></footer>
     </aside>
